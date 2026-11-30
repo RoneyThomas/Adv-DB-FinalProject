@@ -238,12 +238,27 @@ async function main() {
         await api(`/baskets/${b21Id}/items`, { method: 'POST', body: { idProduct: 7, quantity: 1 } });
         const totalsRes = await api(`/baskets/${b21Id}/totals`, { method: 'POST', body: { state: 'VA' } });
         assert.strictEqual(totalsRes.status, 200);
+        const badStateRes = await api(`/baskets/${b21Id}/checkout`, {
+            method: 'POST',
+            body: { shipState: 'Virginia' },
+        });
+        assert.strictEqual(badStateRes.status, 400);
         const checkoutRes = await api(`/baskets/${b21Id}/checkout`, {
             method: 'POST',
             body: { shipState: 'VA', promoCode: 'B' },
         });
         assert.strictEqual(checkoutRes.status, 200);
         assert(checkoutRes.data.data.discount > 0);
+
+        // Shopper 22 auto-applies active promo when promoCode is omitted
+        const b22 = await api('/baskets', { method: 'POST', body: { idShopper: 22 } });
+        await api(`/baskets/${b22.data.data.idBasket}/items`, { method: 'POST', body: { idProduct: 7, quantity: 1 } });
+        const autoPromoCheckout = await api(`/baskets/${b22.data.data.idBasket}/checkout`, {
+            method: 'POST',
+            body: { shipState: 'VA' },
+        });
+        assert.strictEqual(autoPromoCheckout.status, 200);
+        assert(autoPromoCheckout.data.data.discount > 0);
 
         // Inventory reorder (prod 5 succeeds, prod 10 rejected) + receive stock
         const reorder5 = await api('/inventory/reorder', {

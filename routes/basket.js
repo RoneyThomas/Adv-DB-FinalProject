@@ -231,15 +231,19 @@ router.post('/baskets/:id/promo', async (req, res) => {
 // POST /api/v1/baskets/:id/checkout
 router.post('/baskets/:id/checkout', async (req, res) => {
     const idBasket = Number(req.params.id);
-    if (!Number.isInteger(idBasket)) {
+    if (!Number.isInteger(idBasket) || idBasket <= 0) {
         return res.status(400).json({ error: 'Invalid basket id' });
     }
 
     const { shipState = 'VA', promoCode = null } = req.body || {};
+    const state = String(shipState).trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(state)) {
+        return res.status(400).json({ error: 'Invalid shipping state' });
+    }
 
     const result = await callProcedure(PROCS.CHECKOUT.CHECKOUT, {
         p_idbasket: idBasket,
-        p_state: String(shipState),
+        p_state: state,
         p_promo_code: promoCode && String(promoCode).trim() !== '' ? String(promoCode).trim() : null,
         p_subtotal: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
         p_shipping: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
