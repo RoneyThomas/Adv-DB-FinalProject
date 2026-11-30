@@ -36,12 +36,16 @@ async function startServer() {
         await initDatabase();
 
         server = app.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
+            console.log(`Server running on port http://localhost:${PORT}`);
         });
+        return server;
     } catch (err) {
         console.error('Failed to start server:', err);
-        await closePool().catch(() => {});
-        process.exit(1);
+        await closePool().catch(() => { });
+        if (require.main === module) {
+            process.exit(1);
+        }
+        throw err;
     }
 }
 
@@ -51,10 +55,15 @@ async function shutdown(signal) {
         await new Promise((resolve) => server.close(resolve));
     }
     await closePool();
-    process.exit(0);
+    if (require.main === module) {
+        process.exit(0);
+    }
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+if (require.main === module) {
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    startServer();
+}
 
-startServer();
+module.exports = { app, startServer, shutdown };

@@ -657,5 +657,169 @@ INSERT INTO bb_promolist (idshopper, month, year, promo_flag, used)
 INSERT INTO bb_product_request (idrequest, idproduct, dtrequest, cost, qty, idvender)
   VALUES (bb_prodreq_seq.NEXTVAL, 10, SYSDATE - 5, 350.00, 50, 1);
 
+-- ============================================================
+-- CHANGE 12: dynamic lookup views, config, lookup registry, and report registry
+-- ============================================================
+
+CREATE OR REPLACE VIEW bb_shippers_vu AS
+  SELECT 'UPS'   AS shipper_code, 'UPS'   AS shipper_name, 1 AS sort_order FROM DUAL UNION ALL
+  SELECT 'FedEx' AS shipper_code, 'FedEx' AS shipper_name, 2 AS sort_order FROM DUAL UNION ALL
+  SELECT 'USPS'  AS shipper_code, 'USPS'  AS shipper_name, 3 AS sort_order FROM DUAL UNION ALL
+  SELECT 'DHL'   AS shipper_code, 'DHL'   AS shipper_name, 4 AS sort_order FROM DUAL;
+
+CREATE OR REPLACE VIEW bb_stages_vu AS
+  SELECT 1 AS idstage, '1 - Order Submitted' AS stage_name FROM DUAL UNION ALL
+  SELECT 2 AS idstage, '2 - Processing'      AS stage_name FROM DUAL UNION ALL
+  SELECT 3 AS idstage, '3 - Shipped'         AS stage_name FROM DUAL UNION ALL
+  SELECT 4 AS idstage, '4 - Backordered'     AS stage_name FROM DUAL UNION ALL
+  SELECT 5 AS idstage, '5 - Delivered'       AS stage_name FROM DUAL;
+
+CREATE OR REPLACE VIEW bb_sizes_vu AS
+  SELECT idoption, optionname
+    FROM bb_productoptiondetail
+   WHERE idoptioncategory = 1;
+
+CREATE OR REPLACE VIEW bb_forms_vu AS
+  SELECT idoption, optionname
+    FROM bb_productoptiondetail
+   WHERE idoptioncategory = 2;
+
+CREATE OR REPLACE VIEW bb_baskets_vu AS
+  SELECT idbasket,
+         'Basket #' || idbasket || ' (Shopper ' || idshopper ||
+         CASE WHEN orderplaced = 1 THEN ' - Placed' ELSE ' - Open' END || ')' AS basket_label
+    FROM bb_basket;
+
+CREATE OR REPLACE VIEW bb_shoppers_vu AS
+  SELECT idshopper,
+         idshopper || ' - ' || firstname || ' ' || lastname ||
+         CASE WHEN username IS NOT NULL THEN ' (' || username || ')' ELSE '' END AS shopper_label
+    FROM bb_shopper;
+
+CREATE OR REPLACE VIEW bb_products_vu AS
+  SELECT idproduct,
+         idproduct || ' - ' || productname || ' ($' || TO_CHAR(price, 'FM9990.00') || ')' AS product_label
+    FROM bb_product;
+
+CREATE TABLE bb_config (
+  config_key   VARCHAR2(50)  CONSTRAINT bb_config_pk PRIMARY KEY,
+  config_value VARCHAR2(400) NOT NULL,
+  description  VARCHAR2(200)
+);
+
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('STORE_NAME', 'Brewbean''s Coffee Brewery', 'Storefront display name');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('LOW_STOCK_THRESHOLD', '15', 'Fallback low stock threshold when reorder is 0');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('PROMO_MONTH_RULE', 'CURRENT', 'Promo validation rule (CURRENT month/year)');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('STAFF_USERNAMES', 'Crackj,MaryS', 'Comma-separated staff usernames');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('DEFAULT_DEPARTMENT', '1', 'Default department ID for 5-arg PROD_ADD_SP');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('DEFAULT_PRODUCT_TYPE', 'C', 'Default product type for 5-arg PROD_ADD_SP');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('DEFAULT_REORDER_QTY', '50', 'Default reorder quantity for auto-reorder');
+INSERT INTO bb_config (config_key, config_value, description)
+  VALUES ('DEFAULT_VENDOR_ID', '1', 'Default vendor ID for reorder requests');
+
+CREATE TABLE bb_lookup_registry (
+  lookup_name  VARCHAR2(40)  CONSTRAINT bb_lookup_reg_pk PRIMARY KEY,
+  table_name   VARCHAR2(64)  NOT NULL,
+  value_col    VARCHAR2(64)  NOT NULL,
+  label_col    VARCHAR2(64)  NOT NULL,
+  order_col    VARCHAR2(64),
+  where_clause VARCHAR2(200)
+);
+
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('departments', 'BB_DEPARTMENT', 'IDDEPARTMENT', 'DEPTNAME', 'IDDEPARTMENT', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('products', 'BB_PRODUCTS_VU', 'IDPRODUCT', 'PRODUCT_LABEL', 'IDPRODUCT', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('states', 'BB_TAX', 'STATE', 'STATE', 'STATE', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('shippers', 'BB_SHIPPERS_VU', 'SHIPPER_CODE', 'SHIPPER_NAME', 'SORT_ORDER', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('baskets', 'BB_BASKETS_VU', 'IDBASKET', 'BASKET_LABEL', 'IDBASKET', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('stages', 'BB_STAGES_VU', 'IDSTAGE', 'STAGE_NAME', 'IDSTAGE', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('shoppers', 'BB_SHOPPERS_VU', 'IDSHOPPER', 'SHOPPER_LABEL', 'IDSHOPPER', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('sizes', 'BB_SIZES_VU', 'IDOPTION', 'OPTIONNAME', 'IDOPTION', NULL);
+INSERT INTO bb_lookup_registry (lookup_name, table_name, value_col, label_col, order_col, where_clause)
+  VALUES ('forms', 'BB_FORMS_VU', 'IDOPTION', 'OPTIONNAME', 'IDOPTION', NULL);
+
+CREATE TABLE bb_report_config (
+  report_code  VARCHAR2(40)   CONSTRAINT bb_report_cfg_pk PRIMARY KEY,
+  title        VARCHAR2(100)  NOT NULL,
+  description  VARCHAR2(250),
+  sql_text     VARCHAR2(4000) NOT NULL,
+  param_names  VARCHAR2(200),
+  staff_only   CHAR(1) DEFAULT 'N' CONSTRAINT bb_report_staff_ck CHECK (staff_only IN ('Y', 'N'))
+);
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'TOP_SPENDERS',
+    'Top Spenders (Ranked)',
+    'Ranks all shoppers by total placed order spending using Oracle RANK().',
+    'SELECT s.idshopper, s.firstname || '' '' || s.lastname AS shopper_name, NVL(SUM(b.total), 0) AS total_spent, COUNT(b.idbasket) AS orders_placed, RANK() OVER (ORDER BY NVL(SUM(b.total), 0) DESC) AS spender_rank FROM bb_shopper s LEFT JOIN bb_basket b ON b.idshopper = s.idshopper AND b.orderplaced = 1 GROUP BY s.idshopper, s.firstname, s.lastname ORDER BY spender_rank, s.idshopper',
+    NULL,
+    'N'
+  );
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'SALES_BY_MONTH',
+    'Product Sales by Month',
+    'Monthly product revenue and units sold from BB_PROD_SALES (optional 4-digit year).',
+    'WITH params AS (SELECT :p1 AS p_year FROM DUAL) SELECT ps.idproduct, p.productname, TRIM(ps.month) AS month, TRIM(ps.year) AS year, ps.qty, ps.total FROM bb_prod_sales ps JOIN bb_product p ON p.idproduct = ps.idproduct CROSS JOIN params WHERE (params.p_year IS NULL OR TRIM(ps.year) = TRIM(params.p_year)) ORDER BY TRIM(ps.year) DESC, ps.total DESC, ps.idproduct',
+    'year',
+    'N'
+  );
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'LOW_STOCK',
+    'Low Stock Products',
+    'Products where current stock is at or below the reorder point.',
+    'SELECT idproduct, productname, stock, ordered, reorder, (reorder - stock) AS deficit FROM bb_product WHERE stock <= reorder ORDER BY deficit DESC, idproduct',
+    NULL,
+    'Y'
+  );
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'PRODUCT_AUDIT',
+    'Product Change Audit Log',
+    'Audit trail of product description and price updates (optional product ID).',
+    'WITH params AS (SELECT TO_NUMBER(:p1) AS p_idproduct FROM DUAL) SELECT a.idaudit, a.idproduct, p.productname, a.columnname, a.oldvalue, a.newvalue, a.changedby, a.changedat FROM bb_product_audit a JOIN bb_product p ON p.idproduct = a.idproduct CROSS JOIN params WHERE (params.p_idproduct IS NULL OR a.idproduct = params.p_idproduct) ORDER BY a.changedat DESC, a.idaudit DESC',
+    'idProduct',
+    'Y'
+  );
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'SHOPPER_SPENDING',
+    'Shopper Lifetime Spending',
+    'Total placed order spending per shopper via TOT_PURCH_SF (optional shopper ID).',
+    'WITH params AS (SELECT TO_NUMBER(:p1) AS p_idshopper FROM DUAL) SELECT s.idshopper, s.firstname || '' '' || s.lastname AS shopper_name, s.username, pkg_reports.tot_purch_sf(s.idshopper) AS total_purchased FROM bb_shopper s CROSS JOIN params WHERE (params.p_idshopper IS NULL OR s.idshopper = params.p_idshopper) ORDER BY total_purchased DESC, s.idshopper',
+    'shopperId',
+    'N'
+  );
+
+INSERT INTO bb_report_config (report_code, title, description, sql_text, param_names, staff_only)
+  VALUES (
+    'ORDER_STATUS_ALL',
+    'Shipping & Status Overview',
+    'Order shipping and status history from BB_SHIP_VU (optional basket ID).',
+    'WITH params AS (SELECT TO_NUMBER(:p1) AS p_idbasket FROM DUAL) SELECT v.idbasket, v.shipflag, v.idstage, v.dtstage, v.notes, v.shipper, v.shippingnum FROM bb_ship_vu v CROSS JOIN params WHERE (params.p_idbasket IS NULL OR v.idbasket = params.p_idbasket) ORDER BY v.idbasket DESC, v.dtstage DESC',
+    'idBasket',
+    'N'
+  );
+
 -- CHANGE 11: save everything (the course script never commits its inserts)
 COMMIT;
