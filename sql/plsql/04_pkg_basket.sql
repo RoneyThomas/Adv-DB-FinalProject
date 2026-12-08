@@ -126,8 +126,8 @@ CREATE OR REPLACE PACKAGE BODY pkg_basket AS
   ) IS
     v_price bb_product.price%TYPE;
   BEGIN
-    IF p_qty IS NULL OR p_qty <= 0 THEN
-      RAISE_APPLICATION_ERROR(pkg_util.c_err_invalid_input, 'Quantity must be greater than zero.');
+    IF p_qty IS NULL OR p_qty < 1 OR p_qty > 99 OR p_qty != TRUNC(p_qty) THEN
+      RAISE_APPLICATION_ERROR(pkg_util.c_err_invalid_input, 'Quantity must be a whole number between 1 and 99.');
     END IF;
 
     ensure_open_basket(p_idbasket);
@@ -165,8 +165,8 @@ CREATE OR REPLACE PACKAGE BODY pkg_basket AS
   ) IS
     v_idbasket bb_basketitem.idbasket%TYPE;
   BEGIN
-    IF p_qty IS NULL OR p_qty <= 0 THEN
-      RAISE_APPLICATION_ERROR(pkg_util.c_err_invalid_input, 'Quantity must be greater than zero.');
+    IF p_qty IS NULL OR p_qty < 1 OR p_qty > 99 OR p_qty != TRUNC(p_qty) THEN
+      RAISE_APPLICATION_ERROR(pkg_util.c_err_invalid_input, 'Quantity must be a whole number between 1 and 99.');
     END IF;
 
     BEGIN
